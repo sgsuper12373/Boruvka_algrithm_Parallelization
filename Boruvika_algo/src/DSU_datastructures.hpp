@@ -604,7 +604,12 @@ public:
 
         #pragma omp parallel for schedule(guided)
         for( int u = 0 ; u < N ; u++){
-            parent_buffer[u] = parent[u];
+            // parent is read-only during this pass.  Store the root in the
+            // separate buffer so that every G_find() is O(1) in the next
+            // Boruvka round.  Copying parent[u] here is not sufficient:
+            // after several unions it may still point at an intermediate
+            // vertex rather than at the component root.
+            parent_buffer[u] = walk_to_root(u);
         }
 
         //implicit barrier

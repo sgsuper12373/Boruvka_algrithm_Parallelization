@@ -29,7 +29,7 @@ chunks=(12 16 20)
 # Phase 1 schedules as "<kind>:<chunk>" (chunk 0 = OpenMP default). Add
 # entries such as "guided:0" or "dynamic:1024" to sweep them.
 p1_scheds=("dynamic:256")
-algo=("serial_half" "omp_half" "omp_intermediate")
+algo=("serial_half" "omp_half" "omp_intermediate" "omp_intermediateDB")
 N_RUNS=9
 # Unweighted ECL graphs use this deterministic seed. Set WEIGHT_SEED before
 # invoking this script to deliberately benchmark another fixed instance.
@@ -65,7 +65,7 @@ for g in "${graphs[@]}"; do
     for t in "${threads[@]}"; do
         for c in "${chunks[@]}"; do
           for s in "${p1_scheds[@]}"; do
-            for a in "omp_half" "omp_intermediate"; do 
+            for a in "omp_half" "omp_intermediate" "omp_intermediateDB"; do
                 for run in $(seq 1 $N_RUNS); do
                     echo ""
                     echo ">>> Running on: ${file} (threads=${t}, chunk_size=${c}, p1=${s}), algo=${a}, run=${run}/${N_RUNS}"
