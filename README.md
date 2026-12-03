@@ -1,1 +1,1 @@
-# Summer_Prjoect_2026
+# Boruvka_parallelization_OMP

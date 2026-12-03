@@ -347,7 +347,7 @@ void Boruvka_omp_intermediate( const ECLgraph& G, int chunk_size, uint8_t* in_ms
 
         // PHASE_3 flatten the tree after unino operations
         start = high_resolution_clock::now(); 
-        dsu.compress_tree_v1(); 
+        dsu.compress_tree(); 
         end = high_resolution_clock::now(); 
         phase_timer.phase3 += duration<double>(end-start).count();
 
@@ -356,9 +356,10 @@ void Boruvka_omp_intermediate( const ECLgraph& G, int chunk_size, uint8_t* in_ms
 
 
 
+
 void print_usage() {
     cerr << "USAGE: ./ecl_boruvkas <filename> -algo <name> [-n <threads>] [-p0 <chunk_size>] [-p1sched <static|dynamic|guided>] [-p1chunk <n>] [--weight-seed <seed>] [--results-dir <path>] [--ref-weights <path>]\n";
-    cerr << "Algorithms (-algo): serial_full, serial_half, serial_split, omp_half, omp_intermediate\n";
+    cerr << "Algorithms (-algo): serial_full, serial_half, serial_split, omp_half, omp_intermediate, omp_intermediateDB\n";
     cerr << "Runs the selected algorithm once and appends results to <results_dir>/<testfile>_result.csv\n";
     cerr << "(results_dir defaults to 'Results/<YYYYMMDD_HHMMSS>').\n";
     cerr << "If -p0 is not provided, reads from CHUNK_SIZE environment variable.\n";
@@ -378,43 +379,7 @@ string timestamped_results_dir() {
     return (fs::path("Results") / timestamp.str()).string();
 }
 
-/**
- * @brief Append a column to an existing results file when it is missing.
- *
- * Older result files lack the newer columns.  Their existing rows receive
- * default_value, so new rows can be appended without misaligning the file.
- * Columns must be ensured in the order they appear in the header.
- */
-void ensure_csv_column(const fs::path& csv_file, const string& column, const string& default_value) {
-    if (!fs::exists(csv_file) || fs::file_size(csv_file) == 0) return;
 
-    ifstream input(csv_file);
-    string header;
-    if (!getline(input, header)) return;
-
-    if (header.find(column) != string::npos) return;
-
-    vector<string> lines;
-    lines.push_back(header + "," + column);
-
-    string line;
-    while (getline(input, line)) {
-        if (!line.empty()) line += "," + default_value;
-        lines.push_back(line);
-    }
-    input.close();
-
-    ofstream output(csv_file, ios::trunc);
-    if (!output) {
-        cerr << "WARNING: could not update CSV header in '" << csv_file.string()
-             << "'\n";
-        return;
-    }
-
-    for (const string& current_line : lines) {
-        output << current_line << "\n";
-    }
-}
 
 // Assign one random weight to each undirected edge.  ECL graphs normally store
 // an undirected edge twice in CSR form, so the reverse entry must receive the
@@ -660,6 +625,7 @@ int main(int argc, char* argv[]) {
     methods["serial_split"] = [](const ECLgraph& g, uint8_t* in_mst){ Boruvka_CPU<DSU_split_cpu>(g, in_mst); };
     methods["omp_half"] = [chunk_size](const ECLgraph& g, uint8_t* in_mst){ boruvka_omp<DSU_half_omp>(g, chunk_size, in_mst); };
     methods["omp_intermediate"] = [chunk_size](const ECLgraph& g, uint8_t* in_mst){ Boruvka_omp_intermediate<DSU_intermediate_omp>(g, chunk_size, in_mst); };
+    methods["omp_intermediateDB"]=[chunk_size](const ECLgraph&g, uint8_t* in_mst){Boruvka_omp_intermediate<DSU_intermediateDB_omp>(g,chunk_size,in_mst);};
 
     if (methods.find(algo_name) == methods.end()) {
         cerr << "ERROR: Unknown algorithm '" << algo_name << "'\n";
@@ -723,11 +689,6 @@ int main(int argc, char* argv[]) {
     }
     cout << "\n";
 
-    // Rows written before these columns existed used guided with the
-    // default chunk in phase 1, which is recorded as 0.
-    ensure_csv_column(csv_file, "results_matched", "0");
-    ensure_csv_column(csv_file, "phase1_schedule", "guided");
-    ensure_csv_column(csv_file, "phase1_chunk", "0");
 
     bool write_header = true;
     if (fs::exists(csv_file)) write_header = (fs::file_size(csv_file) == 0);

@@ -438,7 +438,7 @@ public:
      *       beyond atomic load/store, and the OMP implicit barrier at the end
      *       of the parallel for ensures visibility before the next phase.
      */
-    void compress_tree_v1() {
+    void compress_tree() {
         #pragma omp parallel for schedule(guided)
         for (int u = 0; u < this->N; u++) {
             int cur = u;
@@ -501,3 +501,121 @@ public:
 }
 
 }; 
+
+
+class DSU_intermediateDB_omp final{
+
+private: 
+
+    // Priavte fields required for DSU
+    int N; 
+    vector<int> parent; 
+    vector<int> parent_buffer; 
+
+
+    /**
+     * @brief Reset the parents array 
+     * 
+     */
+    void resetDSU(){
+        iota(parent.begin(), parent.end(),0);
+    };
+
+
+public: 
+
+    /**
+     * @brief Construct a new dsu intermediatedb omp object 
+     * 
+     * @param N 
+     */
+    DSU_intermediateDB_omp( int  N ){
+        this->N = N ;
+        parent.resize(N); 
+        parent_buffer.resize(N);
+        resetDSU();
+    }
+
+    /**
+     * @brief Directly return the parent of node u 
+     * @note parent array should be already flattened before calling G_find
+     * @param u 
+     * @return int 
+     */
+    int G_find( int u ) {
+        return parent[u];
+    }
+
+
+    /**
+     * @brief merge the component of u and v 
+     * @note cant use direct G_find here because during union parent might change 
+     *       Other nodes might see the stale value and do wrong union
+     * @param u 
+     * @param v 
+     * @return true 
+     * @return false 
+     */
+    bool G_union(int u, int v){
+
+        while(true){
+            u = __atomic_load_n(&parent[u],__ATOMIC_RELAXED);
+            v = __atomic_load_n(&parent[v],__ATOMIC_RELAXED);
+
+            if( u == v ) return false; 
+            if( u > v ) swap(u,v);
+
+            int expected = v; 
+            if( __atomic_compare_exchange_n(&parent[v],&expected,u,false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)){
+                return true; 
+            }
+        }
+        return 0; // never reaches here. 
+    }
+
+
+    /**
+     * @brief Travel till the root and reture representative of set
+     * @note WHY no atmoic reads are done like intemediate DSU 
+     *      -> The parent array will not change when the walk_to_root will used
+     *          by the compress_tree(), compress tree will be writing values to different array 
+     *          hence parent array remain read only. 
+     * 
+     * @param u 
+     * @return int 
+     */
+    int walk_to_root(int u){
+        int curr = parent[u]; 
+        
+        while( curr != parent[curr]){
+            curr = parent[curr];
+        }
+        return curr; 
+    }
+    
+
+
+    /**
+     * @brief Instead of writing to same array we write the results into another parents_buffer
+     * array and then just swap pointers  at the end   
+     * 
+     */
+    void compress_tree(){
+
+        #pragma omp parallel for schedule(guided)
+        for( int u = 0 ; u < N ; u++){
+            parent_buffer[u] = parent[u];
+        }
+
+        //implicit barrier
+        //swap the parent_buffer and parents once wrinting is done
+        swap(parent,parent_buffer);
+    }
+
+
+
+
+
+
+
+};

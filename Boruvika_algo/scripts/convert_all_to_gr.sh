@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Converts every .egr graph in BTP_2026/Graphs/egr_graphs/ to BoruvkaUMinho's .edges format,
+# Converts every .egr graph in BTP_2026/Graphs/egr_graphs/ to Galois's .gr format,
 # writing output into BTP_2026/Graphs/edges_galois/ (created if missing).
 
 set -euo pipefail
